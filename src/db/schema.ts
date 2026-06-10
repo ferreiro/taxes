@@ -178,6 +178,54 @@ export const invoiceMatches = sqliteTable("invoice_matches", {
     .$defaultFn(() => new Date().toISOString()),
 });
 
+// --- Double-entry ledger (chart of accounts + journal entries) ---
+// Added so the accountant can post manual entries (e.g. depreciation) that hit
+// any account, and so a real Balance Sheet can be derived. This sits alongside
+// the existing single-entry `transactions` table without replacing it.
+
+export const chartOfAccounts = sqliteTable("chart_of_accounts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  code: text("code").notNull().unique(), // e.g. "1000", "1510", "6500"
+  name: text("name").notNull(),
+  type: text("type", {
+    enum: ["asset", "liability", "equity", "revenue", "expense"],
+  }).notNull(),
+  subtype: text("subtype"), // optional grouping, e.g. "current_asset", "fixed_asset"
+  // Contra accounts (e.g. Accumulated Depreciation) net against their class.
+  isContra: integer("is_contra", { mode: "boolean" }).notNull().default(false),
+  normalBalance: text("normal_balance", { enum: ["debit", "credit"] }).notNull(),
+  archived: integer("archived", { mode: "boolean" }).notNull().default(false),
+  createdAt: text("created_at")
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
+export const journalEntries = sqliteTable("journal_entries", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  date: text("date").notNull(), // YYYY-MM-DD posting date
+  memo: text("memo").notNull(),
+  reference: text("reference"), // optional doc/ref number
+  source: text("source", { enum: ["manual", "adjusting"] })
+    .notNull()
+    .default("manual"),
+  createdAt: text("created_at")
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+});
+
+export const journalLines = sqliteTable("journal_lines", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  entryId: integer("entry_id")
+    .notNull()
+    .references(() => journalEntries.id),
+  accountId: integer("account_id")
+    .notNull()
+    .references(() => chartOfAccounts.id),
+  debit: real("debit").notNull().default(0),
+  credit: real("credit").notNull().default(0),
+  description: text("description"),
+});
+
 export const scanLogs = sqliteTable("scan_logs", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   level: text("level", { enum: ["info", "warn", "error"] })
@@ -206,3 +254,9 @@ export type Invoice = typeof invoices.$inferSelect;
 export type NewInvoice = typeof invoices.$inferInsert;
 export type InvoiceMatch = typeof invoiceMatches.$inferSelect;
 export type NewInvoiceMatch = typeof invoiceMatches.$inferInsert;
+export type ChartAccount = typeof chartOfAccounts.$inferSelect;
+export type NewChartAccount = typeof chartOfAccounts.$inferInsert;
+export type JournalEntry = typeof journalEntries.$inferSelect;
+export type NewJournalEntry = typeof journalEntries.$inferInsert;
+export type JournalLine = typeof journalLines.$inferSelect;
+export type NewJournalLine = typeof journalLines.$inferInsert;
