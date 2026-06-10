@@ -103,11 +103,15 @@ function TransactionsContent() {
     transactionId: number,
     categoryId: number
   ) => {
-    await fetch("/api/transactions", {
+    const res = await fetch("/api/transactions", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: transactionId, categoryId }),
     });
+    const data = await res.json();
+    if (data.bulkUpdated > 0) {
+      console.log(`Category rule saved — also updated ${data.bulkUpdated} other transaction(s) for the same merchant.`);
+    }
     fetchData();
   };
 

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
-import { transactions, categories, merchants } from "@/db/schema";
+import { transactions, categories, merchants, merchantRules } from "@/db/schema";
 import { eq, and, gte, lte, sql, ne } from "drizzle-orm";
 
 // GET: List transactions with filters
@@ -118,6 +118,9 @@ export async function POST(req: NextRequest) {
 }
 
 // PATCH: Update transaction (category, etc.)
+// When category changes on a transaction with a merchantDomain:
+//   1. Bulk-update all transactions with the same merchantDomain
+//   2. Upsert an approved merchantRule so future transactions auto-categorize
 export async function PATCH(req: NextRequest) {
   try {
     const { id, categoryId, type, description, amount } = await req.json();
@@ -133,7 +136,40 @@ export async function PATCH(req: NextRequest) {
       .where(eq(transactions.id, id))
       .returning();
 
-    return NextResponse.json({ transaction: updated });
+    let bulkUpdated = 0;
+
+    // If category was changed and transaction has a merchantDomain,
+    // propagate to all matching transactions and upsert the rule
+    if (categoryId !== undefined && updated.merchantDomain) {
+      const domain = updated.merchantDomain;
+
+      // Bulk-update all other transactions with same merchantDomain
+      const result = await db
+        .update(transactions)
+        .set({ categoryId })
+        .where(
+          and(
+            eq(transactions.merchantDomain, domain),
+            ne(transactions.id, id)
+          )
+        );
+      bulkUpdated = result.changes;
+
+      // Upsert approved merchant rule for future transactions
+      await db
+        .insert(merchantRules)
+        .values({
+          merchantDomain: domain,
+          categoryId,
+          approved: true,
+        })
+        .onConflictDoUpdate({
+          target: merchantRules.merchantDomain,
+          set: { categoryId, approved: true },
+        });
+    }
+
+    return NextResponse.json({ transaction: updated, bulkUpdated });
   } catch (error: unknown) {
     const message =
       error instanceof Error ? error.message : "Failed to update transaction";

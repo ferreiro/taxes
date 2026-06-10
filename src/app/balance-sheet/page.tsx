@@ -67,12 +67,19 @@ export default function BalanceSheetPage() {
           <Button
             variant="outline"
             onClick={() =>
-              window.open(`/api/export/csv?year=${year}`, "_blank")
+              window.open(`/api/export/balance-csv?year=${year}`, "_blank")
             }
           >
             Export CSV
           </Button>
-          <Button onClick={() => window.print()}>Print</Button>
+          <Button onClick={() => window.print()} variant="outline">
+            Print
+          </Button>
+          <Button
+            onClick={() => window.open(`/api/export/zip?year=${year}`, "_blank")}
+          >
+            Export All ({year}) — ZIP
+          </Button>
         </div>
       </div>
 
